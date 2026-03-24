@@ -15,6 +15,7 @@ class PlatformEnum(str, Enum):
     TIKTOK = "tiktok"
     REELS = "reels"
     SHORTS = "shorts"
+    VK = "vk"
 
 
 class VideoCandidate(BaseModel):

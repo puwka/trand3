@@ -5,6 +5,7 @@ All thresholds and weights — no magic numbers in pipeline code.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 
 
@@ -110,6 +111,12 @@ class AIConfig:
 
     top_fraction_for_llm: float = 0.30  # Call LLM only on top 30%
     min_videos_for_llm: int = 5  # At least this many to run LLM batch
+
+
+# Hard filter: only videos with views above this enter pipeline and panel.
+# Set MIN_VIEWS_THRESHOLD=0 in .env to disable (all videos pass).
+_MIN = os.getenv("MIN_VIEWS_THRESHOLD", "300000")
+MIN_VIEWS_THRESHOLD: int = int(_MIN) if _MIN and _MIN.isdigit() else 300_000
 
 
 @dataclass(frozen=True)

@@ -68,7 +68,12 @@ def apply_quality_gate(
     all_viral = [(classified[i][1].viral_score, i) for i in range(len(classified))]
     all_viral.sort(reverse=True, key=lambda x: x[0])
     n_total = len(all_viral)
+    if n_total == 0:
+        # Nothing to gate (e.g. AI filter discarded all candidates)
+        logger.info("[quality_gate] no candidates after scoring/AI filter")
+        return []
     top_count = max(1, int(n_total * cfg.top_fraction_borderline))
+    top_count = min(top_count, n_total)
     top_30_indices = {all_viral[i][1] for i in range(top_count)}
 
     accepted: list[GateResult] = []

@@ -150,13 +150,25 @@ class ApifyTikTokAdapter(BaseAdapter):
         token = ingestion_settings.APIFY_TOKEN
         if not token or not channel_list:
             return []
-        # clockworks/tiktok-scraper uses profiles (usernames), not startUrls
+        # Build both usernames and profile URLs; different TikTok actors use
+        # different input fields (`profiles` vs `startUrls`).
         profiles = []
+        start_urls = []
         for u in channel_list[:10]:
-            uname = str(u or "").strip().lstrip("@")
+            raw = str(u or "").strip()
+            if not raw:
+                continue
+            if raw.startswith("http"):
+                url = raw
+                uname = raw.rstrip("/").split("/")[-1].lstrip("@")
+            else:
+                uname = raw.lstrip("@")
+                url = f"https://www.tiktok.com/@{uname}"
             if uname:
                 profiles.append(uname)
-        if not profiles:
+            if url:
+                start_urls.append(url)
+        if not profiles and not start_urls:
             return []
         run_input = {
             "profiles": profiles,
@@ -169,6 +181,29 @@ class ApifyTikTokAdapter(BaseAdapter):
             token,
             timeout_secs=ingestion_settings.APIFY_TIMEOUT_SECS,
         )
+        # New actor (e.g. 5K30i8aFccKNF5ICs) may require `startUrls`.
+        if not items and start_urls:
+            items = await run_actor(
+                ingestion_settings.APIFY_TIKTOK_ACTOR,
+                {
+                    "startUrls": [{"url": u} for u in start_urls],
+                    "resultsPerPage": min(20, self.max_results * 2),
+                },
+                token,
+                timeout_secs=ingestion_settings.APIFY_TIMEOUT_SECS,
+                retries=0,
+            )
+        if not items and start_urls:
+            items = await run_actor(
+                ingestion_settings.APIFY_TIKTOK_ACTOR,
+                {
+                    "startUrls": start_urls,
+                    "resultsPerPage": min(20, self.max_results * 2),
+                },
+                token,
+                timeout_secs=ingestion_settings.APIFY_TIMEOUT_SECS,
+                retries=0,
+            )
         videos = []
         for item in items:
             v = self._normalize(item)

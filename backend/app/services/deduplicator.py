@@ -29,8 +29,9 @@ def deduplicate(videos: List[Video]) -> List[Video]:
     Remove duplicate videos:
     - Same video_id across platforms (keep first)
     - Reposts: same sound_id (TikTok)
-    - Highly similar titles (cosine > 0.8)
-    - Same duration ± 2 seconds with similar title
+    NOTE: For ingestion, we only dedupe by stable identifiers.
+    Title/duration similarity dedupe is intentionally disabled because it can
+    collapse distinct Shorts that share similar captions/titles.
     """
     if not videos:
         return []
@@ -51,14 +52,6 @@ def deduplicate(videos: List[Video]) -> List[Video]:
                 continue
             seen_sounds.add(sound_key)
 
-        is_dupe = False
-        for r in result:
-            if _is_repost(v, r):
-                is_dupe = True
-                break
-        if is_dupe:
-            continue
-
         result.append(v)
 
     logger.info(f"Deduplicated: {len(videos)} -> {len(result)} videos")
@@ -66,14 +59,9 @@ def deduplicate(videos: List[Video]) -> List[Video]:
 
 
 def _is_repost(v: Video, existing: Video) -> bool:
-    """Check if v is likely a repost of existing."""
+    """Legacy helper kept for compatibility; not used by deduplicate()."""
     if v.platform == existing.platform and v.video_id == existing.video_id:
         return True
     if v.sound_id and v.sound_id == existing.sound_id and v.platform == "tiktok":
-        return True
-    sim = _cosine_similarity(v.title or "", existing.title or "")
-    if sim >= 0.8:
-        return True
-    if abs(v.duration - existing.duration) <= 2 and sim >= 0.5:
         return True
     return False

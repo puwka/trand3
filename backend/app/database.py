@@ -4,6 +4,7 @@ Uses only httpx.
 """
 
 from typing import Any
+import time
 
 import httpx
 
@@ -27,6 +28,24 @@ def _rest(path: str) -> str:
 def table(name: str) -> "TableClient":
     return TableClient(name)
 
+def _request_with_retries(method: str, url: str, *, headers: dict[str, str], params: dict | None = None, json: Any = None, timeout: int = 30):
+    """
+    Supabase REST sometimes drops SSL connections (UNEXPECTED_EOF).
+    Retry a few times to make reads/writes stable.
+    """
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        try:
+            with httpx.Client(timeout=timeout) as client:
+                r = client.request(method, url, headers=headers, params=params, json=json)
+                r.raise_for_status()
+                return r
+        except (httpx.ConnectError, httpx.ReadError, httpx.RemoteProtocolError, httpx.TimeoutException) as e:
+            last_exc = e
+            # short backoff: 0.2s, 0.5s, 1.0s
+            time.sleep(0.2 * (attempt + 1) ** 2)
+    raise last_exc if last_exc else RuntimeError("Request failed")
+
 
 class TableClient:
     def __init__(self, name: str):
@@ -39,29 +58,21 @@ class TableClient:
             params["order"] = f"{order}.{'desc' if desc else 'asc'}"
         for k, v in filters.items():
             params[k] = f"eq.{v}"
-        with httpx.Client(timeout=30) as client:
-            r = client.get(self.url, headers=_headers(), params=params)
-            r.raise_for_status()
-            return r.json() or []
+        r = _request_with_retries("GET", self.url, headers=_headers(), params=params, timeout=30)
+        return r.json() or []
 
     def insert(self, data: dict | list[dict]) -> list[dict]:
-        with httpx.Client(timeout=30) as client:
-            r = client.post(self.url, headers=_headers(), json=data)
-            r.raise_for_status()
-            return r.json() or []
+        r = _request_with_retries("POST", self.url, headers=_headers(), json=data, timeout=30)
+        return r.json() or []
 
     def update(self, data: dict, **filters) -> list[dict]:
         params = {k: f"eq.{v}" for k, v in filters.items()}
-        with httpx.Client(timeout=30) as client:
-            r = client.patch(self.url, headers=_headers(), params=params, json=data)
-            r.raise_for_status()
-            return r.json() or []
+        r = _request_with_retries("PATCH", self.url, headers=_headers(), params=params, json=data, timeout=30)
+        return r.json() or []
 
     def delete(self, **filters) -> None:
         params = {k: f"eq.{v}" for k, v in filters.items()}
-        with httpx.Client(timeout=30) as client:
-            r = client.delete(self.url, headers=_headers(), params=params)
-            r.raise_for_status()
+        _request_with_retries("DELETE", self.url, headers=_headers(), params=params, timeout=30)
 
 
 def storage_upload(bucket: str, path: str, data: bytes, content_type: str) -> str:

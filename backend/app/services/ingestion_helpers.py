@@ -29,10 +29,15 @@ def parse_source_identifier(platform: str, url: str) -> str | None:
         if url.startswith("UC") and len(url) >= 24:
             return url
         return url
+    if platform == "vk":
+        m = re.search(r"vk\.com/(?:club|public|id)(\d+)", url, re.I)
+        if m:
+            return f"-{m.group(1)}"
+        return url.split("/")[-1].strip("/") or None
     return url
 
 
 def platform_to_collector(platform: str) -> str:
     """Map DB platform name to collector platform key."""
-    m = {"tiktok": "tiktok", "reels": "reels", "instagram": "reels", "shorts": "youtube"}
+    m = {"tiktok": "tiktok", "reels": "reels", "instagram": "reels", "shorts": "youtube", "vk": "vk"}
     return m.get((platform or "").lower(), platform or "")

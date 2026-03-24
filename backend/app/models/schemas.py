@@ -9,6 +9,7 @@ class Platform(str, Enum):
     TIKTOK = "tiktok"
     REELS = "reels"
     SHORTS = "shorts"
+    VK = "vk"
 
 
 class SourceStatus(str, Enum):
@@ -20,13 +21,26 @@ class SourceCreate(BaseModel):
     platform: Platform
     url: str
     status: SourceStatus = SourceStatus.ACTIVE
+    parse_interval_minutes: Optional[int] = 30
+
+
+class SourceBulkCreate(BaseModel):
+    platform: Platform
+    urls: list[str]
+    status: SourceStatus = SourceStatus.ACTIVE
+    parse_interval_minutes: Optional[int] = 30
 
 
 class SourceResponse(BaseModel):
     id: str
-    platform: Platform
+    platform: str  # accept any DB value; UI supports tiktok/reels/shorts/vk
     url: str
     status: SourceStatus
+    parse_interval_minutes: Optional[int] = 30
+    last_parsed_at: Optional[datetime] = None
+    avg_views_last_20: Optional[int] = None
+    avg_views_last_20_count: Optional[int] = None
+    avg_views_last_20_updated_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
 
     class Config:
@@ -62,3 +76,31 @@ class VideoResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class PublishedVideoAnalytics(BaseModel):
+    """Analytics for videos distributed to performers and published with links."""
+
+    distribution_id: str
+    result_id: Optional[str] = None
+    video_id: str
+    user_id: Optional[str] = None
+    user_name: Optional[str] = None
+    video_title: str
+    video_platform: Optional[str] = None
+    topic_id: Optional[str] = None
+    performer_code: Optional[str] = None
+    performer_sequence: Optional[int] = None
+    completed: bool = False
+    assigned_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    result_url: Optional[str] = None
+    result_platform: Optional[str] = None
+    result_created_at: Optional[datetime] = None
+    analyze_interval_minutes: Optional[int] = None
+    last_analyzed_at: Optional[datetime] = None
+    views: Optional[int] = None
+    likes: Optional[int] = None
+    comments: Optional[int] = None
+    shares: Optional[int] = None
+

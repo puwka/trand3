@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 @dataclass
 class Video:
-    """Unified video representation across TikTok, YouTube, Instagram."""
+    """Unified video representation across TikTok, YouTube, Instagram, VK."""
 
     platform: str
     video_id: str

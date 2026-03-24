@@ -1,7 +1,9 @@
 import { BrowserRouter, Routes, Route, NavLink } from "react-router-dom";
-import { LayoutDashboard, Settings } from "lucide-react";
+import { LayoutDashboard, Settings, ListChecks, Activity } from "lucide-react";
 import Dashboard from "./pages/Dashboard";
 import SettingsPage from "./pages/Settings";
+import PublishedPage from "./pages/Published";
+import AnomaliesPage from "./pages/Anomalies";
 
 function App() {
   return (
@@ -25,6 +27,17 @@ function App() {
                 Панель
               </NavLink>
               <NavLink
+                to="/published"
+                className={({ isActive }) =>
+                  `flex items-center gap-2 text-sm font-medium transition-colors ${
+                    isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                  }`
+                }
+              >
+                <ListChecks className="h-4 w-4" />
+                Выложенные видео
+              </NavLink>
+              <NavLink
                 to="/settings"
                 className={({ isActive }) =>
                   `flex items-center gap-2 text-sm font-medium transition-colors ${
@@ -35,13 +48,26 @@ function App() {
                 <Settings className="h-4 w-4" />
                 Настройки
               </NavLink>
+              <NavLink
+                to="/anomalies"
+                className={({ isActive }) =>
+                  `flex items-center gap-2 text-sm font-medium transition-colors ${
+                    isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                  }`
+                }
+              >
+                <Activity className="h-4 w-4" />
+                Аномалии
+              </NavLink>
             </nav>
           </div>
         </header>
         <main className="flex-1 container mx-auto px-4 py-8">
           <Routes>
             <Route path="/" element={<Dashboard />} />
+            <Route path="/published" element={<PublishedPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/anomalies" element={<AnomaliesPage />} />
           </Routes>
         </main>
       </div>

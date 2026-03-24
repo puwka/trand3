@@ -67,7 +67,7 @@ class ReelsAdapter(BaseAdapter):
             entries = info.get("entries", []) if info else []
             return [e for e in entries if e and isinstance(e, dict)]
 
-        loop = asyncio.get_running_loop()
+        loop = asyncio.get_event_loop()
         with ThreadPoolExecutor() as ex:
             entries = await loop.run_in_executor(ex, _run)
         return [v for v in [self._normalize_from_flat(e) for e in entries[: self.max_results]] if v]
@@ -83,14 +83,21 @@ class ReelsAdapter(BaseAdapter):
 
     async def _fetch_user_impl(self, username: str) -> list[Video]:
         """Fetch videos from Instagram profile. Uses profile URL (not /reels/) — yt-dlp timeline."""
-        def _run():
+        def _run(use_browser_cookies: bool = True):
             opts = self._get_ydl_opts(extract_flat=True)
+            if not use_browser_cookies and "cookiesfrombrowser" in opts:
+                # Fallback for Windows DPAPI decryption issues.
+                opts.pop("cookiesfrombrowser", None)
             # instagram.com/username/ matches instagram:user; /reels/ path is not supported
             url = f"https://www.instagram.com/{username}/"
             try:
                 with yt_dlp.YoutubeDL(opts) as ydl:
                     info = ydl.extract_info(url, download=False, process=True)
             except Exception as e:
+                msg = str(e)
+                if use_browser_cookies and "DPAPI" in msg:
+                    logger.warning("[reels] DPAPI cookie decrypt failed, retrying without browser cookies")
+                    return _run(use_browser_cookies=False)
                 logger.warning(f"[reels] extract_info failed for {username}: {e}")
                 return []
             if not info:
@@ -101,7 +108,7 @@ class ReelsAdapter(BaseAdapter):
                 logger.info(f"[reels] No entries for {username}. Instagram may require cookies.")
             return entries[: self.max_results]
 
-        loop = asyncio.get_running_loop()
+        loop = asyncio.get_event_loop()
         with ThreadPoolExecutor() as ex:
             entries = await loop.run_in_executor(ex, _run)
         return [v for v in [self._normalize_from_flat(e) for e in entries] if v]

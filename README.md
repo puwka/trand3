@@ -1,47 +1,74 @@
-# Trend Watching
+# Trend Watching Web Service
 
-Мониторинг вирусных коротких видео из TikTok, Reels, Shorts.
+Monitors short videos (TikTok, Reels, Shorts, VK Clips) for viral content using AI analysis.
 
-## Деплой на Railway
+## Project Structure
 
-### 1. Создайте проект
+```
+trand/
+├── backend/           # FastAPI + Worker
+│   ├── app/
+│   │   ├── api/       # REST routes
+│   │   ├── models/    # Pydantic schemas
+│   │   ├── services/  # Fetcher, Analyzer, Downloader
+│   │   ├── config.py
+│   │   ├── database.py
+│   │   └── worker.py
+│   ├── main.py
+│   └── requirements.txt
+├── frontend/          # React + Vite + Tailwind + ShadcnUI
+│   └── src/
+├── supabase/          # SQL schema + setup docs
+└── README.md
+```
 
-1. [railway.app](https://railway.app) → New Project → Deploy from GitHub
-2. Выберите репозиторий и подключите
+## Setup
 
-### 2. Переменные окружения
+### 1. Supabase
 
-Settings → Variables:
+1. Create a project at [supabase.com](https://supabase.com)
+2. Run `supabase/setup.sql` in the SQL Editor
+3. Create a **public** Storage bucket named `viral-videos`
+4. Copy Project URL and `service_role` key to `backend/.env`
 
-- `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`
-- `OPENAI_API_KEY` или `NEUROAPI_BASE_URL` + `NEUROAPI_MODEL`
-- `YOUTUBE_API_KEY`
-- `USE_APIFY=true`, `APIFY_TOKEN` (опционально)
-- `GOOGLE_SHEET_ID`, `GOOGLE_CREDENTIALS_JSON` (опционально)
+See `supabase/README.md` for details.
 
-### 3. Домен
-
-Settings → Networking → Generate Domain
-
-### 4. Автопарсинг
-
-Фоновый парсер запускается при старте и вызывает POST `/api/parse-now` каждый час.
-
-## Локальная разработка
+### 2. Backend
 
 ```bash
-# Backend
 cd backend
 python -m venv venv
-.\venv\Scripts\activate  # Windows
+venv\Scripts\activate   # Windows
 pip install -r requirements.txt
-cp .env.example .env    # заполните ключи
-uvicorn main:app --reload
+```
 
-# Frontend (в отдельном терминале)
+Create `backend/.env`:
+
+```
+SUPABASE_URL=https://xxx.supabase.co
+SUPABASE_SERVICE_KEY=eyJ...
+OPENAI_API_KEY=sk-...
+NEUROAPI_BASE_URL=https://api.neuroapi.com/v1
+```
+
+Run:
+
+```bash
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
+
+### 3. Frontend
+
+```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-Frontend: http://localhost:5173 (проксирует /api на backend:8000)
+Open http://localhost:5173
+
+## Usage
+
+1. **Settings**: Add sources (channel URLs) and topics (keywords for AI).
+2. **Dashboard**: View viral videos found by the worker.
+3. The worker runs every 30 minutes and processes active sources.

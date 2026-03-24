@@ -6,8 +6,12 @@ Requires create_sessions() before use. MS token from tiktok.com cookies recommen
 from __future__ import annotations
 
 import logging
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Optional
+
+import yt_dlp
 
 from app.adapters.base_adapter import BaseAdapter
 from app.config import ingestion_settings
@@ -105,19 +109,86 @@ class TikTokAdapter(BaseAdapter):
         return results
 
     async def _fetch_from_user_impl(self, username: str) -> list[Video]:
-        api = _create_api_with_sessions()
-        async with api:
-            await _ensure_sessions(api)
-            videos: list[Video] = []
-            user = api.user(username=username)
-            async for v in user.videos(count=min(20, self.max_results)):
+        try:
+            api = _create_api_with_sessions()
+            async with api:
+                await _ensure_sessions(api)
+                videos: list[Video] = []
+                user = api.user(username=username)
+                async for v in user.videos(count=min(20, self.max_results)):
+                    try:
+                        vid = self._normalize(v)
+                        if vid:
+                            videos.append(vid)
+                    except Exception as e:
+                        logger.warning(f"[tiktok] Normalize error: {e}")
+                if videos:
+                    return videos
+        except Exception as e:
+            logger.warning(f"[tiktok] TikTokApi source fetch failed for {username}: {e}")
+        return await self._fetch_from_user_ytdlp_impl(username)
+
+    async def _fetch_from_user_ytdlp_impl(self, username: str) -> list[Video]:
+        """Fallback source fetch via yt-dlp (no playwright)."""
+        def _run():
+            opts = {
+                "quiet": True,
+                "no_warnings": True,
+                "extract_flat": False,
+                "skip_download": True,
+                "playlistend": min(20, self.max_results),
+            }
+            url = f"https://www.tiktok.com/@{username}"
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False, process=True)
+            entries = (info or {}).get("entries") or []
+            return [e for e in entries if isinstance(e, dict)]
+
+        loop = asyncio.get_event_loop()
+        with ThreadPoolExecutor() as ex:
+            entries = await loop.run_in_executor(ex, _run)
+        return [v for v in [self._normalize_from_ytdlp(e) for e in entries] if v]
+
+    def _normalize_from_ytdlp(self, entry: dict) -> Optional[Video]:
+        try:
+            video_id = str(entry.get("id", "")).strip()
+            if not video_id:
+                return None
+            uploader = str(entry.get("uploader") or entry.get("channel") or "").strip()
+            uploader_id = str(entry.get("uploader_id") or "").strip()
+            url = str(entry.get("webpage_url") or entry.get("url") or "").strip()
+            timestamp = entry.get("timestamp")
+            publish_time = None
+            if timestamp:
                 try:
-                    vid = self._normalize(v)
-                    if vid:
-                        videos.append(vid)
-                except Exception as e:
-                    logger.warning(f"[tiktok] Normalize error: {e}")
-        return videos
+                    publish_time = datetime.fromtimestamp(int(timestamp), tz=timezone.utc)
+                except Exception:
+                    publish_time = None
+            desc = str(entry.get("description") or entry.get("title") or "")
+            tags = entry.get("tags") if isinstance(entry.get("tags"), list) else []
+            return Video(
+                platform=self.platform,
+                video_id=video_id,
+                url=url or f"https://www.tiktok.com/@{uploader}/video/{video_id}",
+                author_id=uploader_id,
+                author_name=uploader,
+                author_followers=0,
+                views=int(entry.get("view_count", 0) or 0),
+                likes=int(entry.get("like_count", 0) or 0),
+                comments=int(entry.get("comment_count", 0) or 0),
+                shares=int(entry.get("repost_count", 0) or 0),
+                publish_time=publish_time,
+                duration=int(entry.get("duration", 0) or 0),
+                title=str(entry.get("title", ""))[:500],
+                description=desc,
+                hashtags=[str(t) for t in tags[:20]],
+                sound_id="",
+                thumbnail_url=str(entry.get("thumbnail", "") or ""),
+                raw_payload=entry,
+            )
+        except Exception as e:
+            logger.warning(f"[tiktok] _normalize_from_ytdlp failed: {e}")
+            return None
 
     def _normalize(self, raw: any) -> Optional[Video]:
         """Convert TikTokApi video object to Video model."""

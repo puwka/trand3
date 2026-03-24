@@ -22,6 +22,7 @@ interface Video {
   virality_score: number;
   is_viral: boolean;
   storage_path: string | null;
+  views?: number | null;
   created_at: string;
 }
 
@@ -70,8 +71,8 @@ export default function Dashboard() {
   useEffect(() => {
     const check = () => {
       fetch(`${API_BASE}/parse-now/status`)
-        .then((r) => (r.ok ? r.json() : {}))
-        .then((data: { running?: boolean }) => setAutoParsing(data?.running === true))
+        .then((r) => (r.ok ? r.json() : ({ running: false } as { running: boolean })))
+        .then((data: { running?: boolean }) => setAutoParsing(data.running === true))
         .catch(() => {});
     };
     check();
@@ -203,6 +204,7 @@ export default function Dashboard() {
                   <TableHead className="min-w-[180px]">Ссылка</TableHead>
                   <TableHead className="min-w-[280px]">Название</TableHead>
                   <TableHead className="min-w-[300px]">Описание</TableHead>
+                  <TableHead className="w-[140px] text-right">Просмотры</TableHead>
                 <TableHead className="w-[100px]">Оценка</TableHead>
                 <TableHead className="w-[150px]">Дата</TableHead>
                 <TableHead className="w-[60px]"></TableHead>
@@ -242,6 +244,11 @@ export default function Dashboard() {
                         >
                           {v.description || v.ai_summary || "—"}
                         </span>
+                      </TableCell>
+                      <TableCell className="align-top text-right tabular-nums whitespace-nowrap">
+                        {typeof v.views === "number"
+                          ? new Intl.NumberFormat("ru-RU").format(v.views)
+                          : "—"}
                       </TableCell>
                       <TableCell className="align-top">
                         <div className="flex flex-wrap items-center gap-1.5">
